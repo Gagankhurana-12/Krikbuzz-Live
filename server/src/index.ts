@@ -2,20 +2,23 @@ import { createServer } from 'node:http';
 import { createApp } from './app.js';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { env } from './config/env.js';
-import { registerJobs } from './jobs/index.js';
+import { registerJobs, stopJobs } from './jobs/index.js';
 import { closeWebSocketServer, initializeWebSocketServer } from './sockets/index.js';
 import { logger } from './utils/logger.js';
 
 let isShuttingDown = false;
 
 async function bootstrap(): Promise<void> {
-  await connectDatabase();
+  const dbConnected = await connectDatabase();
 
   const app = createApp();
   const server = createServer(app);
 
   initializeWebSocketServer(server);
-  registerJobs();
+
+  if (dbConnected) {
+    await registerJobs();
+  }
 
   server.listen(env.PORT, () => {
     logger.info('Krikbuzz Live server started', {
@@ -40,6 +43,7 @@ async function bootstrap(): Promise<void> {
     forceExitTimer.unref();
 
     try {
+      await stopJobs();
       await closeWebSocketServer();
 
       await new Promise<void>((resolve, reject) => {

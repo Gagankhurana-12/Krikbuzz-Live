@@ -4,3 +4,4 @@ export type * from './ball.js';
 export type * from './user.js';
 export type * from './prediction.js';
 export type * from './chat.js';
+export type * from './cricket.js';

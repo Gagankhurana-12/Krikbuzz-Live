@@ -15,6 +15,14 @@ const envSchema = z.object({
   CLIENT_URL: z.string().url('CLIENT_URL must be a valid URL').default('http://localhost:5173'),
   JWT_SECRET: z.string().optional(),
   JWT_EXPIRES_IN: z.string().min(1).default('1d'),
+  // Simulator configuration
+  SIMULATOR_ENABLED: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((value) => (value === undefined ? undefined : value === 'true')),
+  DEMO_TICK_INTERVAL_MS: z.coerce.number().int().min(500).max(30000).default(2500),
+  DEMO_MAX_OVERS: z.coerce.number().int().min(1).max(50).default(5),
+  SIMULATOR_LEASE_MS: z.coerce.number().int().min(5000).max(120000).default(15000),
   // Optional placeholders for future phases
   REDIS_URL: z.string().optional(),
   GROQ_API_KEY: z.string().optional(),
@@ -58,4 +66,5 @@ if (rawEnv.NODE_ENV === 'development' && !rawEnv.JWT_SECRET) {
 export const env = {
   ...rawEnv,
   JWT_SECRET: jwtSecret,
+  SIMULATOR_ENABLED: rawEnv.SIMULATOR_ENABLED ?? rawEnv.NODE_ENV !== 'test',
 };
