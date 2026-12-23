@@ -23,10 +23,15 @@ const envSchema = z.object({
   DEMO_TICK_INTERVAL_MS: z.coerce.number().int().min(500).max(30000).default(2500),
   DEMO_MAX_OVERS: z.coerce.number().int().min(1).max(50).default(5),
   SIMULATOR_LEASE_MS: z.coerce.number().int().min(5000).max(120000).default(15000),
-  // Optional placeholders for future phases
-  REDIS_URL: z.string().optional(),
+  // AI moderation configuration
+  AI_PROVIDER: z.enum(['groq', 'gemini']).optional(),
   GROQ_API_KEY: z.string().optional(),
+  GROQ_MODEL: z.string().min(1).default('llama-3.1-8b-instant'),
   GEMINI_API_KEY: z.string().optional(),
+  GEMINI_MODEL: z.string().min(1).default('gemini-2.0-flash'),
+  MODERATION_TIMEOUT_MS: z.coerce.number().int().min(500).max(30000).default(5000),
+  // Optional placeholder for future Redis Pub/Sub & distributed rate limiting
+  REDIS_URL: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

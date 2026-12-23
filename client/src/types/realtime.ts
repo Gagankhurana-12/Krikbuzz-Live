@@ -1,3 +1,5 @@
+import type { ChatMessageView } from './chat';
+
 export type DeliveryExtrasType = 'wide' | 'no_ball' | 'bye' | 'leg_bye';
 
 export type DismissalType =
@@ -30,4 +32,9 @@ export interface WsBallEvent {
   seq: number;
   matchId: string;
   ball: WsBallPayload;
+}
+
+export interface WsChatEvent {
+  type: 'chat';
+  message: ChatMessageView;
 }

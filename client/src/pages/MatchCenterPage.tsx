@@ -3,8 +3,10 @@ import { useParams } from 'react-router-dom';
 import { Container } from '../components';
 import {
   BallFeedPanel,
+  ChatPanel,
   LiveScoreboardHeader,
   MatchSelector,
+  PredictionPanel,
   ScorecardPanel,
 } from '../components/match';
 import { useMatchCenter } from '../hooks';
@@ -97,7 +99,8 @@ export function MatchCenterPage() {
         />
 
         <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
-          <div className="lg:col-span-5">
+          <div className="space-y-6 lg:col-span-5">
+            <PredictionPanel match={match} />
             <BallFeedPanel
               balls={balls}
               currentMatchCycle={match.matchCycle}
@@ -107,7 +110,7 @@ export function MatchCenterPage() {
             />
           </div>
 
-          <div className="lg:col-span-7">
+          <div className="space-y-6 lg:col-span-7">
             {scorecard ? (
               <ScorecardPanel scorecard={scorecard} />
             ) : (
@@ -115,6 +118,7 @@ export function MatchCenterPage() {
                 Loading scorecard...
               </div>
             )}
+            <ChatPanel matchId={match.matchId} />
           </div>
         </div>
       </Container>

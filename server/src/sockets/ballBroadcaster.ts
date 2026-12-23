@@ -1,6 +1,7 @@
 import { WebSocket } from 'ws';
 import type { IBall } from '../models/ball.model.js';
-import type { WsBallEvent, WsServerEvent } from '../types/realtime.js';
+import type { ChatMessageView } from '../types/chat.js';
+import type { WsBallEvent, WsChatEvent, WsServerEvent } from '../types/realtime.js';
 import { logger } from '../utils/logger.js';
 import { formatBallEvent } from './ballEvent.js';
 
@@ -188,6 +189,30 @@ class BallBroadcaster {
     }
 
     return true;
+  }
+
+  /**
+   * Broadcasts an approved, persisted chat message to clients subscribed to its match.
+   * Reuses the same slow-consumer and error policies as ball events.
+   */
+  broadcastChatMessage(message: ChatMessageView): void {
+    const group = this.subscriptionsByMatch.get(message.matchId);
+    if (!group || group.size === 0) {
+      return;
+    }
+
+    const event: WsChatEvent = {
+      type: 'chat',
+      message,
+    };
+
+    for (const client of Array.from(group)) {
+      if (client.socket.readyState !== WebSocket.OPEN) {
+        this.unregisterClient(client);
+        continue;
+      }
+      this.sendEvent(client, event);
+    }
   }
 
   reset(): void {

@@ -1,4 +1,5 @@
 import type { DeliveryExtrasType, DismissalType } from './cricket.js';
+import type { ChatMessageView } from './chat.js';
 
 export interface WsBallPayload {
   matchCycle: number;
@@ -24,10 +25,15 @@ export interface WsBallEvent {
   ball: WsBallPayload;
 }
 
+export interface WsChatEvent {
+  type: 'chat';
+  message: ChatMessageView;
+}
+
 export interface WsErrorEvent {
   type: 'error';
   code: string;
   message: string;
 }
 
-export type WsServerEvent = WsBallEvent | WsErrorEvent;
+export type WsServerEvent = WsBallEvent | WsChatEvent | WsErrorEvent;

@@ -11,6 +11,13 @@ import {
   formatOvers,
   reconstructInningsFromBalls,
 } from './cricketEngine.js';
+import {
+  handleInningsCompletionPredictions,
+  lockPredictionsForOver,
+  reconcilePendingPredictionsForMatch,
+  scorePredictionsForOver,
+} from './prediction.service.js';
+import { getDeliveryOverNumber } from './predictionScoring.js';
 
 export interface MatchSummaryView {
   matchId: string;
@@ -112,10 +119,13 @@ export async function ensureDemoMatch(
 ): Promise<IMatch> {
   const existing = await MatchModel.findOne({ matchId }).lean();
   if (existing) {
-    if (existing.lastSeq > existing.lastCommittedSeq) {
-      return reconstructAndSyncMatch(matchId);
-    }
-    return existing;
+    const recovered =
+      existing.lastSeq > existing.lastCommittedSeq
+        ? await reconstructAndSyncMatch(matchId)
+        : existing;
+    // Ensure any locked/completed over predictions are reconciled after restart.
+    await reconcilePendingPredictionsForMatch(matchId);
+    return recovered;
   }
 
   const initialFields = buildFreshCycleFields(
@@ -250,6 +260,15 @@ export async function commitDelivery(
   const createdBall = await BallModel.create(ball);
   const persistedBall = createdBall.toObject();
 
+  // Lock predictions for this delivery's over immediately after the ball is persisted.
+  const deliveryOver = getDeliveryOverNumber(persistedBall);
+  await lockPredictionsForOver(
+    matchId,
+    reservedMatch.matchCycle,
+    reservedMatch.innings,
+    deliveryOver,
+  );
+
   // Broadcast ONLY after MongoDB persistence succeeds.
   ballBroadcaster.broadcastCommittedBall(persistedBall);
 
@@ -325,6 +344,22 @@ export async function commitDelivery(
     },
     { new: true },
   ).lean();
+
+  const deliveredCompletedOver = persistedBall.isLegalDelivery && persistedBall.ball === 0;
+  if (inningsCompleted) {
+    await handleInningsCompletionPredictions(
+      matchId,
+      reservedMatch.matchCycle,
+      reservedMatch.innings,
+    );
+  } else if (deliveredCompletedOver) {
+    await scorePredictionsForOver(
+      matchId,
+      reservedMatch.matchCycle,
+      reservedMatch.innings,
+      deliveryOver,
+    );
+  }
 
   if (!updatedMatch) {
     const latest = await MatchModel.findOne({ matchId }).lean();

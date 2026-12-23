@@ -1,4 +1,4 @@
-import type { WsBallEvent } from '../types/realtime';
+import type { WsBallEvent, WsChatEvent } from '../types/realtime';
 
 const DEFAULT_WS_BASE_URL =
   typeof import.meta !== 'undefined' && import.meta.env?.VITE_WS_URL
@@ -6,6 +6,7 @@ const DEFAULT_WS_BASE_URL =
     : 'ws://localhost:5000/ws';
 
 export type BallEventListener = (event: WsBallEvent) => void;
+export type ChatEventListener = (event: WsChatEvent) => void;
 export type ConnectionStatus = 'idle' | 'connecting' | 'open' | 'reconnecting' | 'closed';
 export type StatusListener = (status: ConnectionStatus) => void;
 
@@ -74,6 +75,27 @@ export function isValidBallEvent(payload: unknown, expectedMatchId: string): pay
   );
 }
 
+export function isValidChatEvent(payload: unknown, expectedMatchId: string): payload is WsChatEvent {
+  if (typeof payload !== 'object' || payload === null) {
+    return false;
+  }
+
+  const record = payload as Record<string, unknown>;
+  if (record.type !== 'chat') return false;
+  if (typeof record.message !== 'object' || record.message === null) return false;
+
+  const msg = record.message as Record<string, unknown>;
+  return (
+    typeof msg.id === 'string' &&
+    msg.id.length > 0 &&
+    msg.matchId === expectedMatchId &&
+    typeof msg.userId === 'string' &&
+    typeof msg.displayName === 'string' &&
+    typeof msg.text === 'string' &&
+    typeof msg.createdAt === 'string'
+  );
+}
+
 /**
  * Reusable, component-independent WebSocket client for a single match feed.
  * Handles replay sequence tracking, validation, deduplication, and exponential
@@ -89,6 +111,7 @@ export class MatchBallSocketClient {
   private readonly random: () => number;
 
   private readonly ballListeners = new Set<BallEventListener>();
+  private readonly chatListeners = new Set<ChatEventListener>();
   private readonly statusListeners = new Set<StatusListener>();
 
   private socket: WebSocketLike | null = null;
@@ -140,7 +163,32 @@ export class MatchBallSocketClient {
         this.statusListeners.delete(onStatus);
       }
 
-      if (this.ballListeners.size === 0 && this.statusListeners.size === 0) {
+      if (
+        this.ballListeners.size === 0 &&
+        this.chatListeners.size === 0 &&
+        this.statusListeners.size === 0
+      ) {
+        this.disconnect();
+      }
+    };
+  }
+
+  subscribeChat(onChat: ChatEventListener): () => void {
+    this.chatListeners.add(onChat);
+
+    if (!this.socket && !this.reconnectTimer) {
+      this.manuallyClosed = false;
+      this.openConnection();
+    }
+
+    return () => {
+      this.chatListeners.delete(onChat);
+
+      if (
+        this.ballListeners.size === 0 &&
+        this.chatListeners.size === 0 &&
+        this.statusListeners.size === 0
+      ) {
         this.disconnect();
       }
     };
@@ -221,6 +269,13 @@ export class MatchBallSocketClient {
       parsed = JSON.parse(rawData);
     } catch {
       return; // Ignore malformed JSON without advancing sequence.
+    }
+
+    if (isValidChatEvent(parsed, this.matchId)) {
+      for (const listener of this.chatListeners) {
+        listener(parsed);
+      }
+      return;
     }
 
     if (!isValidBallEvent(parsed, this.matchId)) {

@@ -170,4 +170,60 @@ describe('MatchBallSocketClient', () => {
 
     unsub();
   });
+
+  it('routes valid chat events to subscribeChat without advancing ball sequence', () => {
+    const sockets: FakeSocket[] = [];
+    const client = new MatchBallSocketClient('demo', {
+      wsBaseUrl: 'ws://localhost:5000/ws',
+      webSocketFactory: (url) => {
+        const s = new FakeSocket(url);
+        sockets.push(s);
+        return s;
+      },
+    });
+
+    const receivedChatIds: string[] = [];
+    const receivedBallSeqs: number[] = [];
+
+    const unsubBall = client.subscribe((e) => receivedBallSeqs.push(e.seq));
+    const unsubChat = client.subscribeChat((e) => receivedChatIds.push(e.message.id));
+
+    sockets[0].emitOpen();
+    sockets[0].emitMessage(
+      JSON.stringify({
+        type: 'chat',
+        message: {
+          id: 'msg-1',
+          matchId: 'demo',
+          userId: 'user-1',
+          displayName: 'Gagan',
+          text: 'Great bowling!',
+          createdAt: '2026-12-23T10:00:00.000Z',
+        },
+      }),
+    );
+    // Wrong match chat event ignored.
+    sockets[0].emitMessage(
+      JSON.stringify({
+        type: 'chat',
+        message: {
+          id: 'msg-other',
+          matchId: 'other-match',
+          userId: 'user-1',
+          displayName: 'Gagan',
+          text: 'Ignored',
+          createdAt: '2026-12-23T10:00:01.000Z',
+        },
+      }),
+    );
+
+    assert.deepEqual(receivedChatIds, ['msg-1']);
+    assert.deepEqual(receivedBallSeqs, []);
+    assert.equal(client.getLastProcessedSeq(), 0);
+
+    unsubBall();
+    assert.equal(sockets[0].closed, false);
+    unsubChat();
+    assert.equal(sockets[0].closed, true);
+  });
 });
