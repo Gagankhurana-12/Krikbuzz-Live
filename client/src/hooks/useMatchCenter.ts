@@ -1,0 +1,228 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  getMatchBallSocket,
+  type ConnectionStatus,
+} from '../services/ballSocket.service';
+import {
+  fetchMatchBallsApi,
+  fetchMatchByIdApi,
+  fetchMatchesApi,
+  fetchMatchScorecardApi,
+} from '../services/match.service';
+import {
+  ballRecordToItem,
+  mergeBallItems,
+  wsBallEventToItem,
+} from '../services/matchState.utils';
+import type {
+  MatchScorecard,
+  MatchSummary,
+  NormalizedBallItem,
+} from '../types/matchCenter';
+
+const BALL_PAGE_SIZE = 50;
+const RECONCILE_DEBOUNCE_MS = 150;
+
+export interface UseMatchCenterResult {
+  matches: MatchSummary[];
+  selectedMatchId: string;
+  selectMatch: (matchId: string) => void;
+  match: MatchSummary | null;
+  scorecard: MatchScorecard | null;
+  balls: NormalizedBallItem[];
+  connectionStatus: ConnectionStatus;
+  isLoading: boolean;
+  isLoadingHistory: boolean;
+  hasMoreHistory: boolean;
+  error: string | null;
+  refreshNow: () => Promise<void>;
+  loadMoreHistory: () => Promise<void>;
+}
+
+export function useMatchCenter(initialMatchId = 'demo'): UseMatchCenterResult {
+  const [matches, setMatches] = useState<MatchSummary[]>([]);
+  const [selectedMatchId, setSelectedMatchId] = useState<string>(initialMatchId);
+  const [match, setMatch] = useState<MatchSummary | null>(null);
+  const [scorecard, setScorecard] = useState<MatchScorecard | null>(null);
+  const [balls, setBalls] = useState<NormalizedBallItem[]>([]);
+  const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('idle');
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoadingHistory, setIsLoadingHistory] = useState<boolean>(false);
+  const [hasMoreHistory, setHasMoreHistory] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const activeMatchRef = useRef<MatchSummary | null>(null);
+  const prevStatusRef = useRef<ConnectionStatus>('idle');
+  const reconcileTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const ballsRef = useRef<NormalizedBallItem[]>([]);
+
+  activeMatchRef.current = match;
+  ballsRef.current = balls;
+
+  const reconcileAuthoritativeState = useCallback(async (matchId: string) => {
+    try {
+      const [matchRes, scorecardRes] = await Promise.all([
+        fetchMatchByIdApi(matchId),
+        fetchMatchScorecardApi(matchId),
+      ]);
+      setMatch(matchRes.match);
+      setScorecard(scorecardRes.scorecard);
+      setMatches((prev) => {
+        const exists = prev.some((m) => m.matchId === matchRes.match.matchId);
+        if (!exists) return [...prev, matchRes.match];
+        return prev.map((m) => (m.matchId === matchRes.match.matchId ? matchRes.match : m));
+      });
+    } catch {
+      // Keep last known authoritative state during transient reconnect issues.
+    }
+  }, []);
+
+  const scheduleReconcile = useCallback(
+    (matchId: string, immediate = false) => {
+      if (reconcileTimerRef.current) {
+        clearTimeout(reconcileTimerRef.current);
+        reconcileTimerRef.current = null;
+      }
+
+      if (immediate) {
+        void reconcileAuthoritativeState(matchId);
+        return;
+      }
+
+      reconcileTimerRef.current = setTimeout(() => {
+        reconcileTimerRef.current = null;
+        void reconcileAuthoritativeState(matchId);
+      }, RECONCILE_DEBOUNCE_MS);
+    },
+    [reconcileAuthoritativeState],
+  );
+
+  const loadInitialMatchData = useCallback(async (matchId: string) => {
+    setIsLoading(true);
+    setError(null);
+    setMatch(null);
+    setScorecard(null);
+    setBalls([]);
+    setHasMoreHistory(false);
+
+    try {
+      const [matchesRes, matchRes, scorecardRes, ballsRes] = await Promise.all([
+        fetchMatchesApi(),
+        fetchMatchByIdApi(matchId),
+        fetchMatchScorecardApi(matchId),
+        fetchMatchBallsApi(matchId, 0, BALL_PAGE_SIZE),
+      ]);
+
+      const normalizedBalls = mergeBallItems([], ballsRes.balls.map(ballRecordToItem));
+
+      setMatches(matchesRes.matches);
+      setMatch(matchRes.match);
+      setScorecard(scorecardRes.scorecard);
+      setBalls(normalizedBalls);
+      setHasMoreHistory(ballsRes.balls.length === BALL_PAGE_SIZE);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load match data.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  const loadMoreHistory = useCallback(async () => {
+    if (isLoadingHistory) return;
+
+    const currentBalls = ballsRef.current;
+    const highestSeq = currentBalls.length > 0 ? currentBalls[currentBalls.length - 1].seq : 0;
+
+    setIsLoadingHistory(true);
+    try {
+      const res = await fetchMatchBallsApi(selectedMatchId, highestSeq, BALL_PAGE_SIZE);
+      if (res.balls.length > 0) {
+        const incoming = res.balls.map(ballRecordToItem);
+        setBalls((prev) => mergeBallItems(prev, incoming));
+      }
+      setHasMoreHistory(res.balls.length === BALL_PAGE_SIZE);
+    } catch {
+      // Non-fatal: user can retry pagination.
+    } finally {
+      setIsLoadingHistory(false);
+    }
+  }, [isLoadingHistory, selectedMatchId]);
+
+  const refreshNow = useCallback(async () => {
+    await loadInitialMatchData(selectedMatchId);
+  }, [loadInitialMatchData, selectedMatchId]);
+
+  // Initial load & WebSocket lifecycle tied cleanly to selectedMatchId.
+  useEffect(() => {
+    let cancelled = false;
+    prevStatusRef.current = 'idle';
+
+    void loadInitialMatchData(selectedMatchId);
+
+    const socketClient = getMatchBallSocket(selectedMatchId);
+    const unsubscribe = socketClient.subscribe(
+      (event) => {
+        if (cancelled) return;
+
+        const incomingItem = wsBallEventToItem(event);
+        setBalls((prev) => mergeBallItems(prev, [incomingItem]));
+
+        const currentMatch = activeMatchRef.current;
+        const cycleChanged =
+          currentMatch !== null && event.ball.matchCycle !== currentMatch.matchCycle;
+        const inningsChanged =
+          currentMatch !== null && event.ball.innings !== currentMatch.innings;
+        const isCriticalEvent =
+          cycleChanged ||
+          inningsChanged ||
+          event.ball.wicket ||
+          (event.ball.isLegalDelivery && event.ball.ball === 0);
+
+        scheduleReconcile(selectedMatchId, isCriticalEvent);
+      },
+      (nextStatus) => {
+        if (cancelled) return;
+        const prevStatus = prevStatusRef.current;
+        prevStatusRef.current = nextStatus;
+        setConnectionStatus(nextStatus);
+
+        // Reconcile authoritative backend state after recovering from disconnection.
+        if (
+          nextStatus === 'open' &&
+          (prevStatus === 'reconnecting' || prevStatus === 'closed')
+        ) {
+          void reconcileAuthoritativeState(selectedMatchId);
+        }
+      },
+    );
+
+    return () => {
+      cancelled = true;
+      if (reconcileTimerRef.current) {
+        clearTimeout(reconcileTimerRef.current);
+        reconcileTimerRef.current = null;
+      }
+      unsubscribe();
+    };
+  }, [selectedMatchId, loadInitialMatchData, reconcileAuthoritativeState, scheduleReconcile]);
+
+  const selectMatch = useCallback((matchId: string) => {
+    setSelectedMatchId(matchId);
+  }, []);
+
+  return {
+    matches,
+    selectedMatchId,
+    selectMatch,
+    match,
+    scorecard,
+    balls,
+    connectionStatus,
+    isLoading,
+    isLoadingHistory,
+    hasMoreHistory,
+    error,
+    refreshNow,
+    loadMoreHistory,
+  };
+}

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  getMatchBallsController,
   getMatchController,
   getMatchScorecardController,
   listMatchesController,
@@ -13,6 +14,7 @@ export const matchRouter = Router();
 matchRouter.get('/', listMatchesController);
 matchRouter.get('/:id', getMatchController);
 matchRouter.get('/:id/scorecard', getMatchScorecardController);
+matchRouter.get('/:id/balls', getMatchBallsController);
 
 // Admin-only manual delivery simulation
 matchRouter.post('/:id/simulate', requireAuth, requireRole('admin'), simulateMatchController);

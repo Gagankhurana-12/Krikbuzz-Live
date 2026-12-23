@@ -1,6 +1,8 @@
-export type * from './api.js';
-export type * from './match.js';
-export type * from './ball.js';
-export type * from './user.js';
-export type * from './prediction.js';
-export type * from './chat.js';
+export type * from './api';
+export type * from './match';
+export type * from './ball';
+export type * from './user';
+export type * from './prediction';
+export type * from './chat';
+export type * from './realtime';
+export type * from './matchCenter';

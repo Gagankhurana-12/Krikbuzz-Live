@@ -4,6 +4,7 @@ import { BallModel, type IBall } from '../models/ball.model.js';
 import { MatchModel, type IMatch } from '../models/match.model.js';
 import type { DeliveryInput, InningsState } from '../types/cricket.js';
 import { AppError } from '../utils/AppError.js';
+import { ballBroadcaster } from '../sockets/ballBroadcaster.js';
 import {
   applyDelivery,
   createInitialInningsState,
@@ -247,6 +248,10 @@ export async function commitDelivery(
   // 1) Persist the immutable Ball document BEFORE committing the Match snapshot.
   // Unique index { matchId: 1, seq: 1 } guarantees zero duplicate sequence numbers.
   const createdBall = await BallModel.create(ball);
+  const persistedBall = createdBall.toObject();
+
+  // Broadcast ONLY after MongoDB persistence succeeds.
+  ballBroadcaster.broadcastCommittedBall(persistedBall);
 
   // 2) Prepare next Match snapshot including innings / match lifecycle transitions.
   const nextInningsStates: InningsState[] = reservedMatch.inningsState.map((inn, idx) =>
@@ -334,7 +339,7 @@ export async function commitDelivery(
 
   return {
     match: updatedMatch,
-    ball: createdBall.toObject(),
+    ball: persistedBall,
     matchCompleted,
     inningsTransitioned,
   };
@@ -456,6 +461,25 @@ export async function getMatchById(matchId: string): Promise<MatchSummaryView> {
     throw new AppError(`Match not found: ${matchId}`, 404, 'MATCH_NOT_FOUND');
   }
   return formatMatchSummary(match);
+}
+
+export async function getMatchBallsSince(
+  matchId: string,
+  since = 0,
+  limit = 200,
+): Promise<IBall[]> {
+  const exists = await MatchModel.exists({ matchId });
+  if (!exists) {
+    throw new AppError(`Match not found: ${matchId}`, 404, 'MATCH_NOT_FOUND');
+  }
+
+  return BallModel.find({
+    matchId,
+    seq: { $gt: since },
+  })
+    .sort({ seq: 1 })
+    .limit(limit)
+    .lean();
 }
 
 export async function getMatchScorecard(matchId: string) {

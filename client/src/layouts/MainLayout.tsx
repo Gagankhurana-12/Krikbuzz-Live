@@ -13,19 +13,27 @@ export function MainLayout() {
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-950 text-slate-100">
-      <header className="border-b border-slate-800/80 bg-slate-950/90 backdrop-blur">
-        <Container className="flex h-16 items-center justify-between">
-          <Link to="/" className="text-lg font-semibold tracking-tight text-emerald-400">
-            Krikbuzz Live
-          </Link>
+      <header className="sticky top-0 z-20 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur">
+        <Container className="flex h-16 max-w-6xl items-center justify-between gap-4">
+          <div className="flex items-center gap-6">
+            <Link to="/" className="text-lg font-bold tracking-tight text-emerald-400">
+              Krikbuzz Live
+            </Link>
+            <Link
+              to="/"
+              className="hidden text-sm font-medium text-slate-300 transition hover:text-white sm:inline-block"
+            >
+              Match Centre
+            </Link>
+          </div>
 
-          <nav className="flex items-center gap-4 text-sm">
+          <nav aria-label="Main navigation" className="flex items-center gap-3 text-sm sm:gap-4">
             {isAuthenticated && user ? (
               <>
                 <Link to="/profile" className="text-slate-300 transition hover:text-white">
                   {user.name}
                 </Link>
-                <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium uppercase text-emerald-300">
+                <span className="hidden rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium uppercase text-emerald-300 sm:inline-block">
                   {user.role}
                 </span>
                 <button
@@ -58,7 +66,9 @@ export function MainLayout() {
       </main>
 
       <footer className="border-t border-slate-800/80 py-5 text-center text-xs text-slate-500">
-        <Container>Krikbuzz Live &mdash; Phase 1 Authentication &amp; Authorization</Container>
+        <Container className="max-w-6xl">
+          Krikbuzz Live &mdash; Real-Time Cricket Match Centre
+        </Container>
       </footer>
     </div>
   );

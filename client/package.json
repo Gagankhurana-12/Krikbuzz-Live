@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test": "node --test src/services/ballSocket.service.test.ts src/services/matchState.utils.test.ts"
   },
   "dependencies": {
     "react": "^18.3.1",

@@ -1,12 +1,14 @@
 import type { NextFunction, Request, Response } from 'express';
 import { simulateDeliveryForAdmin } from '../services/demoSimulator.service.js';
 import {
+  getMatchBallsSince,
   getMatchById,
   getMatchScorecard,
   listMatches,
 } from '../services/matchPersistence.service.js';
 import { AppError } from '../utils/AppError.js';
 import {
+  ballsQuerySchema,
   matchIdParamSchema,
   simulateDeliveryBodySchema,
 } from '../validators/match.validators.js';
@@ -71,6 +73,49 @@ export async function getMatchScorecardController(
 
     const scorecard = await getMatchScorecard(paramResult.data.id);
     res.status(200).json({ scorecard });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getMatchBallsController(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const paramResult = matchIdParamSchema.safeParse(req.params);
+    if (!paramResult.success) {
+      next(
+        new AppError(
+          'Invalid match ID',
+          400,
+          'VALIDATION_ERROR',
+          paramResult.error.flatten().fieldErrors,
+        ),
+      );
+      return;
+    }
+
+    const queryResult = ballsQuerySchema.safeParse(req.query);
+    if (!queryResult.success) {
+      next(
+        new AppError(
+          'Invalid query parameters',
+          400,
+          'VALIDATION_ERROR',
+          queryResult.error.flatten().fieldErrors,
+        ),
+      );
+      return;
+    }
+
+    const balls = await getMatchBallsSince(
+      paramResult.data.id,
+      queryResult.data.since,
+      queryResult.data.limit,
+    );
+    res.status(200).json({ balls });
   } catch (error) {
     next(error);
   }
