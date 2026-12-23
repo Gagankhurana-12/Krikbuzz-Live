@@ -1,3 +1,4 @@
+import type { CommentaryView } from './ai';
 import type { ChatMessageView } from './chat';
 
 export type DeliveryExtrasType = 'wide' | 'no_ball' | 'bye' | 'leg_bye';
@@ -37,4 +38,9 @@ export interface WsBallEvent {
 export interface WsChatEvent {
   type: 'chat';
   message: ChatMessageView;
+}
+
+export interface WsCommentaryEvent {
+  type: 'commentary';
+  commentary: CommentaryView;
 }

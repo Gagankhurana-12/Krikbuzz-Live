@@ -6,3 +6,4 @@ export type * from './prediction';
 export type * from './chat';
 export type * from './realtime';
 export type * from './matchCenter';
+export type * from './ai';

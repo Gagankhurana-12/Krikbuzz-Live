@@ -6,3 +6,4 @@ export type * from './prediction.js';
 export type * from './chat.js';
 export type * from './cricket.js';
 export type * from './realtime.js';
+export type * from './ai.js';

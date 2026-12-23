@@ -11,6 +11,7 @@ import {
   formatOvers,
   reconstructInningsFromBalls,
 } from './cricketEngine.js';
+import { enqueueCommentaryGeneration } from './commentary.service.js';
 import {
   handleInningsCompletionPredictions,
   lockPredictionsForOver,
@@ -364,13 +365,17 @@ export async function commitDelivery(
   if (!updatedMatch) {
     const latest = await MatchModel.findOne({ matchId }).lean();
     if (!latest) throw new AppError(`Match not found: ${matchId}`, 404, 'MATCH_NOT_FOUND');
+    enqueueCommentaryGeneration(persistedBall, latest);
     return {
       match: latest,
-      ball: createdBall.toObject(),
+      ball: persistedBall,
       matchCompleted,
       inningsTransitioned,
     };
   }
+
+  // Non-blocking async AI commentary generation AFTER persistence and ball broadcast.
+  enqueueCommentaryGeneration(persistedBall, updatedMatch);
 
   return {
     match: updatedMatch,

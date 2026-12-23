@@ -2,8 +2,10 @@ import { useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { Container } from '../components';
 import {
+  AskMatchPanel,
   BallFeedPanel,
   ChatPanel,
+  CommentaryPanel,
   LiveScoreboardHeader,
   MatchSelector,
   PredictionPanel,
@@ -108,6 +110,7 @@ export function MatchCenterPage() {
               isLoadingHistory={isLoadingHistory}
               onLoadMoreHistory={() => void loadMoreHistory()}
             />
+            <CommentaryPanel matchId={match.matchId} currentMatchCycle={match.matchCycle} />
           </div>
 
           <div className="space-y-6 lg:col-span-7">
@@ -118,6 +121,7 @@ export function MatchCenterPage() {
                 Loading scorecard...
               </div>
             )}
+            <AskMatchPanel matchId={match.matchId} />
             <ChatPanel matchId={match.matchId} />
           </div>
         </div>

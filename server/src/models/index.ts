@@ -15,3 +15,6 @@ export type { IPrediction, PredictionDocument } from './prediction.model.js';
 
 export { ChatMessageModel, toChatMessageView } from './chatMessage.model.js';
 export type { IChatMessage, ChatMessageDocument } from './chatMessage.model.js';
+
+export { CommentaryModel, toCommentaryView } from './commentary.model.js';
+export type { ICommentary, CommentaryDocument } from './commentary.model.js';

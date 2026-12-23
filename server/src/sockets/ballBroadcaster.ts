@@ -1,7 +1,8 @@
 import { WebSocket } from 'ws';
 import type { IBall } from '../models/ball.model.js';
+import type { CommentaryView } from '../types/ai.js';
 import type { ChatMessageView } from '../types/chat.js';
-import type { WsBallEvent, WsChatEvent, WsServerEvent } from '../types/realtime.js';
+import type { WsBallEvent, WsChatEvent, WsCommentaryEvent, WsServerEvent } from '../types/realtime.js';
 import { logger } from '../utils/logger.js';
 import { formatBallEvent } from './ballEvent.js';
 
@@ -20,6 +21,7 @@ const MAX_TRACKED_BROADCAST_SEQS = 10000;
 class BallBroadcaster {
   private readonly subscriptionsByMatch = new Map<string, Set<SubscribedClient>>();
   private readonly broadcastedSeqsByMatch = new Map<string, Set<number>>();
+  private readonly broadcastedCommentarySeqsByMatch = new Map<string, Set<number>>();
   private maxBufferedAmountBytes = DEFAULT_MAX_BUFFERED_AMOUNT_BYTES;
 
   configure(options: { maxBufferedAmountBytes?: number }): void {
@@ -215,9 +217,52 @@ class BallBroadcaster {
     }
   }
 
+  /**
+   * Broadcasts persisted AI commentary to clients subscribed to its match.
+   * Deduplicates at-most-once per (matchId, seq) on this server instance.
+   */
+  broadcastCommentary(commentary: CommentaryView): boolean {
+    let seen = this.broadcastedCommentarySeqsByMatch.get(commentary.matchId);
+    if (!seen) {
+      seen = new Set<number>();
+      this.broadcastedCommentarySeqsByMatch.set(commentary.matchId, seen);
+    }
+
+    if (seen.has(commentary.seq)) {
+      return false;
+    }
+
+    if (seen.size >= MAX_TRACKED_BROADCAST_SEQS) {
+      const oldest = seen.values().next().value;
+      if (oldest !== undefined) seen.delete(oldest);
+    }
+    seen.add(commentary.seq);
+
+    const group = this.subscriptionsByMatch.get(commentary.matchId);
+    if (!group || group.size === 0) {
+      return true;
+    }
+
+    const event: WsCommentaryEvent = {
+      type: 'commentary',
+      commentary,
+    };
+
+    for (const client of Array.from(group)) {
+      if (client.socket.readyState !== WebSocket.OPEN) {
+        this.unregisterClient(client);
+        continue;
+      }
+      this.sendEvent(client, event);
+    }
+
+    return true;
+  }
+
   reset(): void {
     this.subscriptionsByMatch.clear();
     this.broadcastedSeqsByMatch.clear();
+    this.broadcastedCommentarySeqsByMatch.clear();
     this.maxBufferedAmountBytes = DEFAULT_MAX_BUFFERED_AMOUNT_BYTES;
   }
 }

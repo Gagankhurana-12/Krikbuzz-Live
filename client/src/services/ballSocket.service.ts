@@ -1,4 +1,4 @@
-import type { WsBallEvent, WsChatEvent } from '../types/realtime';
+import type { WsBallEvent, WsChatEvent, WsCommentaryEvent } from '../types/realtime';
 
 const DEFAULT_WS_BASE_URL =
   typeof import.meta !== 'undefined' && import.meta.env?.VITE_WS_URL
@@ -7,6 +7,7 @@ const DEFAULT_WS_BASE_URL =
 
 export type BallEventListener = (event: WsBallEvent) => void;
 export type ChatEventListener = (event: WsChatEvent) => void;
+export type CommentaryEventListener = (event: WsCommentaryEvent) => void;
 export type ConnectionStatus = 'idle' | 'connecting' | 'open' | 'reconnecting' | 'closed';
 export type StatusListener = (status: ConnectionStatus) => void;
 
@@ -96,6 +97,32 @@ export function isValidChatEvent(payload: unknown, expectedMatchId: string): pay
   );
 }
 
+export function isValidCommentaryEvent(
+  payload: unknown,
+  expectedMatchId: string,
+): payload is WsCommentaryEvent {
+  if (typeof payload !== 'object' || payload === null) {
+    return false;
+  }
+
+  const record = payload as Record<string, unknown>;
+  if (record.type !== 'commentary') return false;
+  if (typeof record.commentary !== 'object' || record.commentary === null) return false;
+
+  const item = record.commentary as Record<string, unknown>;
+  return (
+    typeof item.id === 'string' &&
+    item.id.length > 0 &&
+    item.matchId === expectedMatchId &&
+    typeof item.seq === 'number' &&
+    Number.isSafeInteger(item.seq) &&
+    item.seq > 0 &&
+    typeof item.text === 'string' &&
+    typeof item.provider === 'string' &&
+    typeof item.createdAt === 'string'
+  );
+}
+
 /**
  * Reusable, component-independent WebSocket client for a single match feed.
  * Handles replay sequence tracking, validation, deduplication, and exponential
@@ -112,6 +139,7 @@ export class MatchBallSocketClient {
 
   private readonly ballListeners = new Set<BallEventListener>();
   private readonly chatListeners = new Set<ChatEventListener>();
+  private readonly commentaryListeners = new Set<CommentaryEventListener>();
   private readonly statusListeners = new Set<StatusListener>();
 
   private socket: WebSocketLike | null = null;
@@ -166,6 +194,7 @@ export class MatchBallSocketClient {
       if (
         this.ballListeners.size === 0 &&
         this.chatListeners.size === 0 &&
+        this.commentaryListeners.size === 0 &&
         this.statusListeners.size === 0
       ) {
         this.disconnect();
@@ -187,6 +216,29 @@ export class MatchBallSocketClient {
       if (
         this.ballListeners.size === 0 &&
         this.chatListeners.size === 0 &&
+        this.commentaryListeners.size === 0 &&
+        this.statusListeners.size === 0
+      ) {
+        this.disconnect();
+      }
+    };
+  }
+
+  subscribeCommentary(onCommentary: CommentaryEventListener): () => void {
+    this.commentaryListeners.add(onCommentary);
+
+    if (!this.socket && !this.reconnectTimer) {
+      this.manuallyClosed = false;
+      this.openConnection();
+    }
+
+    return () => {
+      this.commentaryListeners.delete(onCommentary);
+
+      if (
+        this.ballListeners.size === 0 &&
+        this.chatListeners.size === 0 &&
+        this.commentaryListeners.size === 0 &&
         this.statusListeners.size === 0
       ) {
         this.disconnect();
@@ -273,6 +325,13 @@ export class MatchBallSocketClient {
 
     if (isValidChatEvent(parsed, this.matchId)) {
       for (const listener of this.chatListeners) {
+        listener(parsed);
+      }
+      return;
+    }
+
+    if (isValidCommentaryEvent(parsed, this.matchId)) {
+      for (const listener of this.commentaryListeners) {
         listener(parsed);
       }
       return;

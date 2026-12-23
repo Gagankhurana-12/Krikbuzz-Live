@@ -226,4 +226,67 @@ describe('MatchBallSocketClient', () => {
     unsubChat();
     assert.equal(sockets[0].closed, true);
   });
+
+  it('routes valid commentary events to subscribeCommentary without advancing ball sequence', () => {
+    const sockets: FakeSocket[] = [];
+    const client = new MatchBallSocketClient('demo', {
+      wsBaseUrl: 'ws://localhost:5000/ws',
+      webSocketFactory: (url) => {
+        const s = new FakeSocket(url);
+        sockets.push(s);
+        return s;
+      },
+    });
+
+    const receivedSeqs: number[] = [];
+    const unsubCommentary = client.subscribeCommentary((e) =>
+      receivedSeqs.push(e.commentary.seq),
+    );
+
+    sockets[0].emitOpen();
+    sockets[0].emitMessage(
+      JSON.stringify({
+        type: 'commentary',
+        commentary: {
+          id: 'com-1',
+          matchId: 'demo',
+          matchCycle: 1,
+          innings: 1,
+          seq: 7,
+          over: 1,
+          ball: 1,
+          text: 'Worked smoothly into the gap for a single.',
+          provider: 'groq',
+          model: 'llama-3.1-8b-instant',
+          createdAt: '2026-12-23T12:00:00.000Z',
+        },
+      }),
+    );
+
+    // Wrong match ignored.
+    sockets[0].emitMessage(
+      JSON.stringify({
+        type: 'commentary',
+        commentary: {
+          id: 'com-other',
+          matchId: 'other-match',
+          matchCycle: 1,
+          innings: 1,
+          seq: 8,
+          over: 1,
+          ball: 2,
+          text: 'Ignored',
+          provider: 'groq',
+          model: 'llama-3.1-8b-instant',
+          createdAt: '2026-12-23T12:00:01.000Z',
+        },
+      }),
+    );
+
+    assert.deepEqual(receivedSeqs, [7]);
+    assert.equal(client.getLastProcessedSeq(), 0);
+
+    unsubCommentary();
+    assert.equal(sockets[0].closed, true);
+  });
 });

@@ -7,6 +7,10 @@ import {
   simulateMatchController,
 } from '../controllers/match.controller.js';
 import {
+  askMatchController,
+  getCommentaryController,
+} from '../controllers/ai.controller.js';
+import {
   getChatHistoryController,
   sendChatController,
 } from '../controllers/chat.controller.js';
@@ -16,6 +20,7 @@ import {
   getPredictionSummaryController,
   submitPredictionController,
 } from '../controllers/prediction.controller.js';
+import { askRateLimiter } from '../middleware/askRateLimit.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { chatRateLimiter } from '../middleware/chatRateLimit.js';
 
@@ -36,6 +41,10 @@ matchRouter.get('/:id/predictions/summary', requireAuth, getPredictionSummaryCon
 // Fan chat APIs (history public approved-only; posting requires auth + rate limit + AI moderation)
 matchRouter.get('/:id/chat', getChatHistoryController);
 matchRouter.post('/:id/chat', requireAuth, chatRateLimiter, sendChatController);
+
+// AI commentary & grounded Q&A APIs
+matchRouter.get('/:id/commentary', getCommentaryController);
+matchRouter.post('/:id/ask', requireAuth, askRateLimiter, askMatchController);
 
 // Admin-only manual delivery simulation
 matchRouter.post('/:id/simulate', requireAuth, requireRole('admin'), simulateMatchController);

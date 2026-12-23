@@ -1,5 +1,7 @@
+export { AskMatchPanel } from './AskMatchPanel';
 export { BallFeedPanel } from './BallFeedPanel';
 export { ChatPanel } from './ChatPanel';
+export { CommentaryPanel } from './CommentaryPanel';
 export { ConnectionStatusBadge } from './ConnectionStatusBadge';
 export { LiveScoreboardHeader } from './LiveScoreboardHeader';
 export { MatchSelector } from './MatchSelector';
