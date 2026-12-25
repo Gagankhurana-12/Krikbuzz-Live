@@ -22,7 +22,7 @@ import type {
 } from '../types/matchCenter';
 
 const BALL_PAGE_SIZE = 50;
-const RECONCILE_DEBOUNCE_MS = 150;
+const RECONCILE_DEBOUNCE_MS = 300;
 
 export interface UseMatchCenterResult {
   matches: MatchSummary[];
@@ -57,14 +57,23 @@ export function useMatchCenter(initialMatchId = 'demo'): UseMatchCenterResult {
   const activeMatchRef = useRef<MatchSummary | null>(null);
   const prevStatusRef = useRef<ConnectionStatus>('idle');
   const reconcileTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isReconcilingRef = useRef<boolean>(false);
+  const pendingReconcileRef = useRef<boolean>(false);
   const ballsRef = useRef<NormalizedBallItem[]>([]);
   const notifiedWicketSeqsRef = useRef<Set<number>>(new Set());
   const initialSeqThresholdRef = useRef<number>(0);
+  const hasLoadedInitialRef = useRef<boolean>(false);
 
   activeMatchRef.current = match;
   ballsRef.current = balls;
 
   const reconcileAuthoritativeState = useCallback(async (matchId: string) => {
+    if (isReconcilingRef.current) {
+      pendingReconcileRef.current = true;
+      return;
+    }
+
+    isReconcilingRef.current = true;
     try {
       const [matchRes, scorecardRes] = await Promise.all([
         fetchMatchByIdApi(matchId),
@@ -79,6 +88,18 @@ export function useMatchCenter(initialMatchId = 'demo'): UseMatchCenterResult {
       });
     } catch {
       // Keep last known authoritative state during transient reconnect issues.
+    } finally {
+      isReconcilingRef.current = false;
+      if (pendingReconcileRef.current) {
+        pendingReconcileRef.current = false;
+        if (reconcileTimerRef.current) {
+          clearTimeout(reconcileTimerRef.current);
+        }
+        reconcileTimerRef.current = setTimeout(() => {
+          reconcileTimerRef.current = null;
+          void reconcileAuthoritativeState(matchId);
+        }, RECONCILE_DEBOUNCE_MS);
+      }
     }
   }, []);
 
@@ -110,6 +131,7 @@ export function useMatchCenter(initialMatchId = 'demo'): UseMatchCenterResult {
     setBalls([]);
     setHasMoreHistory(false);
     notifiedWicketSeqsRef.current.clear();
+    hasLoadedInitialRef.current = false;
 
     try {
       const [matchesRes, matchRes, scorecardRes, ballsRes] = await Promise.all([
@@ -127,6 +149,7 @@ export function useMatchCenter(initialMatchId = 'demo'): UseMatchCenterResult {
       setBalls(normalizedBalls);
       setHasMoreHistory(ballsRes.balls.length === BALL_PAGE_SIZE);
       initialSeqThresholdRef.current = matchRes.match.lastSeq;
+      hasLoadedInitialRef.current = true;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load match data.');
     } finally {
@@ -188,6 +211,12 @@ export function useMatchCenter(initialMatchId = 'demo'): UseMatchCenterResult {
             `WICKET! ${event.ball.batsman} (${dismissalLabel} off ${event.ball.bowler}, ${event.ball.over}.${event.ball.ball} ov)`,
           );
           showWicketNotification(event);
+        }
+
+        // Skip per-ball API reconciliation for historical replay bursts on initial load.
+        // The initial REST load already fetched the authoritative match & scorecard snapshot.
+        if (!hasLoadedInitialRef.current || event.seq <= initialSeqThresholdRef.current) {
+          return;
         }
 
         const currentMatch = activeMatchRef.current;
