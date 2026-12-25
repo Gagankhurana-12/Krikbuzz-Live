@@ -7,5 +7,38 @@
   body,
   #root {
     min-height: 100%;
+    font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   }
+
+  body {
+    background-color: #020617;
+    background-image:
+      radial-gradient(ellipse 80% 40% at 50% -10%, rgba(16, 185, 129, 0.12), transparent 70%),
+      radial-gradient(ellipse 60% 35% at 100% 0%, rgba(56, 189, 248, 0.06), transparent 60%);
+    background-attachment: fixed;
+  }
+}
+
+/* Sleek dark scrollbars for live feed, chat, and commentary panels */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(71, 85, 105, 0.7) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: rgba(71, 85, 105, 0.65);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(100, 116, 139, 0.85);
 }

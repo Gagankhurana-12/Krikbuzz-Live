@@ -5,13 +5,16 @@ import type { ChatMessageView } from '../types/chat.js';
 import type { WsBallEvent, WsChatEvent, WsCommentaryEvent, WsServerEvent } from '../types/realtime.js';
 import { logger } from '../utils/logger.js';
 import { formatBallEvent } from './ballEvent.js';
+import { publishRedisEvent, serializeBallForPubSub } from './redisPubSub.js';
 
 export interface SubscribedClient {
   socket: WebSocket;
   matchId: string;
   isAlive: boolean;
   state: 'replaying' | 'live';
+  initialSince: number;
   lastSentSeq: number;
+  sentSeqs: Set<number>;
   replayBuffer: WsBallEvent[];
 }
 
@@ -118,12 +121,20 @@ class BallBroadcaster {
    * Safely delivers a ball event to a client without duplicating previously sent sequences.
    */
   deliverBallToClient(client: SubscribedClient, event: WsBallEvent): boolean {
-    if (event.seq <= client.lastSentSeq) {
+    if (event.seq <= client.initialSince || client.sentSeqs.has(event.seq)) {
       return false;
     }
     const sent = this.sendEvent(client, event);
     if (sent) {
-      client.lastSentSeq = event.seq;
+      client.sentSeqs.add(event.seq);
+      if (event.seq > client.lastSentSeq) {
+        client.lastSentSeq = event.seq;
+      }
+      // Keep memory bounded per client.
+      if (client.sentSeqs.size > MAX_TRACKED_BROADCAST_SEQS) {
+        const oldest = client.sentSeqs.values().next().value;
+        if (oldest !== undefined) client.sentSeqs.delete(oldest);
+      }
     }
     return sent;
   }
@@ -150,7 +161,7 @@ class BallBroadcaster {
    * Broadcasts a committed persisted Ball to all subscribers of its match.
    * Ensures at-most-once broadcast per (matchId, seq) on this server instance.
    */
-  broadcastCommittedBall(ball: IBall): boolean {
+  broadcastCommittedBall(ball: IBall, origin: 'local' | 'remote' = 'local'): boolean {
     let seenSeqs = this.broadcastedSeqsByMatch.get(ball.matchId);
     if (!seenSeqs) {
       seenSeqs = new Set<number>();
@@ -169,6 +180,10 @@ class BallBroadcaster {
       }
     }
     seenSeqs.add(ball.seq);
+
+    if (origin === 'local') {
+      void publishRedisEvent(serializeBallForPubSub(ball));
+    }
 
     const group = this.subscriptionsByMatch.get(ball.matchId);
     if (!group || group.size === 0) {
@@ -197,7 +212,11 @@ class BallBroadcaster {
    * Broadcasts an approved, persisted chat message to clients subscribed to its match.
    * Reuses the same slow-consumer and error policies as ball events.
    */
-  broadcastChatMessage(message: ChatMessageView): void {
+  broadcastChatMessage(message: ChatMessageView, origin: 'local' | 'remote' = 'local'): void {
+    if (origin === 'local') {
+      void publishRedisEvent({ kind: 'chat', message });
+    }
+
     const group = this.subscriptionsByMatch.get(message.matchId);
     if (!group || group.size === 0) {
       return;
@@ -221,7 +240,7 @@ class BallBroadcaster {
    * Broadcasts persisted AI commentary to clients subscribed to its match.
    * Deduplicates at-most-once per (matchId, seq) on this server instance.
    */
-  broadcastCommentary(commentary: CommentaryView): boolean {
+  broadcastCommentary(commentary: CommentaryView, origin: 'local' | 'remote' = 'local'): boolean {
     let seen = this.broadcastedCommentarySeqsByMatch.get(commentary.matchId);
     if (!seen) {
       seen = new Set<number>();
@@ -237,6 +256,10 @@ class BallBroadcaster {
       if (oldest !== undefined) seen.delete(oldest);
     }
     seen.add(commentary.seq);
+
+    if (origin === 'local') {
+      void publishRedisEvent({ kind: 'commentary', commentary });
+    }
 
     const group = this.subscriptionsByMatch.get(commentary.matchId);
     if (!group || group.size === 0) {

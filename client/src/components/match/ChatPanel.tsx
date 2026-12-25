@@ -149,7 +149,7 @@ export function ChatPanel({ matchId }: ChatPanelProps) {
   return (
     <section
       aria-label="Live fan chat"
-      className="flex flex-col rounded-2xl border border-slate-800 bg-slate-900/70 shadow-lg"
+      className="flex h-full flex-col rounded-2xl border border-slate-800/90 bg-slate-900/80 shadow-lg"
     >
       <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3.5">
         <div>
@@ -174,7 +174,7 @@ export function ChatPanel({ matchId }: ChatPanelProps) {
         </div>
       )}
 
-      <div className="max-h-72 min-h-[140px] space-y-3 overflow-y-auto px-5 py-4">
+      <div className="max-h-72 min-h-[160px] flex-1 space-y-3 overflow-y-auto px-5 py-4">
         {isLoading ? (
           <p className="py-8 text-center text-xs text-slate-400">Loading chat history...</p>
         ) : messages.length === 0 ? (

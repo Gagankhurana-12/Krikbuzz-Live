@@ -106,7 +106,7 @@ export function PredictionPanel({ match }: PredictionPanelProps) {
   return (
     <section
       aria-label="Over predictions"
-      className="rounded-2xl border border-slate-800 bg-slate-900/70 shadow-lg"
+      className="flex h-full flex-col rounded-2xl border border-slate-800/90 bg-slate-900/80 shadow-lg"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-5 py-3.5">
         <div>

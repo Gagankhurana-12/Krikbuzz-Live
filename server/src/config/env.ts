@@ -26,10 +26,16 @@ const envSchema = z.object({
   // AI moderation configuration
   AI_PROVIDER: z.enum(['groq', 'gemini']).optional(),
   GROQ_API_KEY: z.string().optional(),
-  GROQ_MODEL: z.string().min(1).default('llama-3.1-8b-instant'),
+  COMMENTARY_GROQ_API_KEY: z.string().optional(),
+  GROQ_MODEL: z.string().min(1).default('openai/gpt-oss-20b'),
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODEL: z.string().min(1).default('gemini-2.0-flash'),
-  MODERATION_TIMEOUT_MS: z.coerce.number().int().min(500).max(30000).default(5000),
+  MODERATION_TIMEOUT_MS: z.coerce.number().int().min(500).max(30000).default(10000),
+  AI_COMMENTARY_ENABLED: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((value) => (value === undefined ? true : value === 'true')),
+  COMMENTARY_MIN_INTERVAL_MS: z.coerce.number().int().min(0).max(120000).default(15000),
   // Optional placeholder for future Redis Pub/Sub & distributed rate limiting
   REDIS_URL: z.string().optional(),
 });

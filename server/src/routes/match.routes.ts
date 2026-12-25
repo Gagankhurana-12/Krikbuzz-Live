@@ -9,6 +9,7 @@ import {
 import {
   askMatchController,
   getCommentaryController,
+  getInningsSummariesController,
 } from '../controllers/ai.controller.js';
 import {
   getChatHistoryController,
@@ -42,8 +43,9 @@ matchRouter.get('/:id/predictions/summary', requireAuth, getPredictionSummaryCon
 matchRouter.get('/:id/chat', getChatHistoryController);
 matchRouter.post('/:id/chat', requireAuth, chatRateLimiter, sendChatController);
 
-// AI commentary & grounded Q&A APIs
+// AI commentary, innings summaries & grounded Q&A APIs
 matchRouter.get('/:id/commentary', getCommentaryController);
+matchRouter.get('/:id/summaries', getInningsSummariesController);
 matchRouter.post('/:id/ask', requireAuth, askRateLimiter, askMatchController);
 
 // Admin-only manual delivery simulation

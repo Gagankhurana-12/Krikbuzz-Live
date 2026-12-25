@@ -1,5 +1,14 @@
 import type { AskMatchResponse, CommentaryView } from '../types/ai';
+import type { InningsSummaryView } from '../types/extras';
 import { apiRequest } from './api';
+
+export function fetchInningsSummariesApi(
+  matchId: string,
+): Promise<{ summaries: InningsSummaryView[] }> {
+  return apiRequest<{ summaries: InningsSummaryView[] }>(
+    `/matches/${encodeURIComponent(matchId)}/summaries`,
+  );
+}
 
 export function fetchCommentaryApi(
   matchId: string,

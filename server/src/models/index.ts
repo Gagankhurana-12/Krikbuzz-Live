@@ -18,3 +18,9 @@ export type { IChatMessage, ChatMessageDocument } from './chatMessage.model.js';
 
 export { CommentaryModel, toCommentaryView } from './commentary.model.js';
 export type { ICommentary, CommentaryDocument } from './commentary.model.js';
+
+export { CommentaryOutboxModel } from './commentaryOutbox.model.js';
+export type { ICommentaryOutbox, CommentaryOutboxDocument } from './commentaryOutbox.model.js';
+
+export { InningsSummaryModel, toInningsSummaryView } from './inningsSummary.model.js';
+export type { IInningsSummary, InningsSummaryDocument, InningsSummaryView } from './inningsSummary.model.js';

@@ -293,7 +293,9 @@ describe('Phase 3 — Real-Time WebSocket Feed & Reliable Ball Replay', () => {
         matchId: 'demo',
         isAlive: true,
         state: 'replaying' as const,
+        initialSince: 0,
         lastSentSeq: 0,
+        sentSeqs: new Set<number>(),
         replayBuffer: [],
       };
 
@@ -356,7 +358,9 @@ describe('Phase 3 — Real-Time WebSocket Feed & Reliable Ball Replay', () => {
         matchId: 'demo',
         isAlive: false, // Simulate missed previous pong.
         state: 'live' as const,
+        initialSince: 0,
         lastSentSeq: 0,
+        sentSeqs: new Set<number>(),
         replayBuffer: [],
       };
 
@@ -385,7 +389,9 @@ describe('Phase 3 — Real-Time WebSocket Feed & Reliable Ball Replay', () => {
         matchId: 'demo',
         isAlive: true,
         state: 'live' as const,
+        initialSince: 0,
         lastSentSeq: 0,
+        sentSeqs: new Set<number>(),
         replayBuffer: [],
       };
 

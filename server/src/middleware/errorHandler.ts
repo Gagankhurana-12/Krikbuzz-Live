@@ -22,6 +22,15 @@ function isSyntaxJsonError(err: unknown): err is SyntaxError & { status?: number
   return err instanceof SyntaxError && 'body' in err;
 }
 
+function isPayloadTooLargeError(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'type' in err &&
+    (err as { type?: unknown }).type === 'entity.too.large'
+  );
+}
+
 export function errorHandler(
   err: unknown,
   req: Request,
@@ -42,6 +51,10 @@ export function errorHandler(
     statusCode = 409;
     code = 'CONFLICT';
     message = 'A resource with this unique value already exists';
+  } else if (isPayloadTooLargeError(err)) {
+    statusCode = 413;
+    code = 'PAYLOAD_TOO_LARGE';
+    message = 'Request payload exceeds the maximum allowed size';
   } else if (isSyntaxJsonError(err)) {
     statusCode = 400;
     code = 'INVALID_JSON';

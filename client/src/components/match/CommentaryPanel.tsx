@@ -60,7 +60,7 @@ export function CommentaryPanel({ matchId, currentMatchCycle }: CommentaryPanelP
   return (
     <section
       aria-label="AI generated match commentary"
-      className="rounded-2xl border border-slate-800 bg-slate-900/70 shadow-lg"
+      className="flex h-full flex-col rounded-2xl border border-slate-800/90 bg-slate-900/80 shadow-lg"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-5 py-3.5">
         <div>
@@ -74,28 +74,32 @@ export function CommentaryPanel({ matchId, currentMatchCycle }: CommentaryPanelP
         </span>
       </div>
 
-      <div className="max-h-72 divide-y divide-slate-800/70 overflow-y-auto px-5 py-2">
+      <div className="max-h-[420px] flex-1 space-y-2.5 overflow-y-auto p-4">
         {isLoading ? (
-          <p className="py-8 text-center text-xs text-slate-400">Loading AI commentary...</p>
+          <p className="py-10 text-center text-xs text-slate-400">
+            Loading AI commentary...
+          </p>
         ) : loadError ? (
-          <p className="py-8 text-center text-xs text-rose-300">{loadError}</p>
+          <p className="py-10 text-center text-xs text-rose-300">{loadError}</p>
         ) : visibleItems.length === 0 ? (
-          <p className="py-8 text-center text-xs text-slate-400">
-            No AI commentary generated yet. Configure an AI provider key on the server to enable
-            live AI commentary.
+          <p className="py-10 text-center text-xs text-slate-400">
+            Waiting for the next live AI commentary line for this match cycle...
           </p>
         ) : (
-          visibleItems.map((item) => (
-            <article key={item.id} className="py-3">
+          visibleItems.slice(0, 12).map((item) => (
+            <article
+              key={item.id}
+              className="rounded-xl border border-slate-800/80 bg-slate-950/60 p-3.5"
+            >
               <div className="flex items-center justify-between gap-2 text-[11px]">
                 <span className="font-semibold text-violet-300 tabular-nums">
                   Inn {item.innings} &middot; {item.over}.{item.ball}
                 </span>
                 <span className="text-slate-500 tabular-nums">
-                  seq #{item.seq} &middot; {item.provider}
+                  seq #{item.seq}
                 </span>
               </div>
-              <p className="mt-1 text-xs leading-relaxed text-slate-200">{item.text}</p>
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-200">{item.text}</p>
             </article>
           ))
         )}

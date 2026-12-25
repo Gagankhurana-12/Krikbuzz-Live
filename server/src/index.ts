@@ -2,19 +2,36 @@ import { createServer } from 'node:http';
 import { createApp } from './app.js';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { env } from './config/env.js';
+import { connectRedis, disconnectRedis } from './config/redis.js';
 import { registerJobs, stopJobs } from './jobs/index.js';
-import { closeWebSocketServer, initializeWebSocketServer } from './sockets/index.js';
+import { durableCommentaryWorker } from './services/durableCommentaryQueue.service.js';
+import {
+  ballBroadcaster,
+  closeWebSocketServer,
+  initializeWebSocketServer,
+} from './sockets/index.js';
+import { subscribeRedisEvents } from './sockets/redisPubSub.js';
 import { logger } from './utils/logger.js';
 
 let isShuttingDown = false;
 
 async function bootstrap(): Promise<void> {
   const dbConnected = await connectDatabase();
+  const redisConnected = await connectRedis();
 
   const app = createApp();
   const server = createServer(app);
 
   initializeWebSocketServer(server);
+
+  if (redisConnected) {
+    await subscribeRedisEvents({
+      onBall: (ball) => ballBroadcaster.broadcastCommittedBall(ball, 'remote'),
+      onChat: (message) => ballBroadcaster.broadcastChatMessage(message, 'remote'),
+      onCommentary: (commentary) => ballBroadcaster.broadcastCommentary(commentary, 'remote'),
+    });
+    durableCommentaryWorker.start();
+  }
 
   if (dbConnected) {
     await registerJobs();
@@ -25,6 +42,7 @@ async function bootstrap(): Promise<void> {
       port: env.PORT,
       environment: env.NODE_ENV,
       clientUrl: env.CLIENT_URL,
+      redisConnected,
     });
   });
 
@@ -43,8 +61,10 @@ async function bootstrap(): Promise<void> {
     forceExitTimer.unref();
 
     try {
+      durableCommentaryWorker.stop();
       await stopJobs();
       await closeWebSocketServer();
+      await disconnectRedis();
 
       await new Promise<void>((resolve, reject) => {
         server.close((error) => {

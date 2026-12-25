@@ -8,7 +8,10 @@ import type { CommentaryView } from '../types/ai.js';
 import { AppError } from '../utils/AppError.js';
 import { logger } from '../utils/logger.js';
 import { formatOvers } from './cricketEngine.js';
-import { resolveConfiguredAiProvider, runWithTimeout } from './aiProvider.service.js';
+import {
+  resolveConfiguredCommentaryAiProvider,
+  runWithTimeout,
+} from './aiProvider.service.js';
 
 const commentaryOutputSchema = z.object({
   text: z.string().trim().min(1).max(400),
@@ -17,6 +20,7 @@ const commentaryOutputSchema = z.object({
 const MAX_QUEUE_SIZE = 50;
 const MAX_RETRIES = 2;
 const BASE_RETRY_DELAY_MS = 400;
+let lastCommentaryCallAt = 0;
 
 const COMMENTARY_SYSTEM_PROMPT = `You are a concise, energetic live cricket commentator.
 Write ONE short natural-language commentary sentence (max 220 characters) describing ONLY the exact delivery facts provided.
@@ -143,7 +147,7 @@ export async function generateAndPersistCommentary(
   matchContext: CommentaryJob['matchContext'],
   options: { maxRetries?: number; retryBaseDelayMs?: number } = {},
 ): Promise<CommentaryView | null> {
-  const provider = resolveConfiguredAiProvider();
+  const provider = resolveConfiguredCommentaryAiProvider();
   if (!provider) {
     return null;
   }
@@ -220,9 +224,17 @@ export async function generateAndPersistCommentary(
  * Non-blocking hook called strictly AFTER a Ball is persisted in MongoDB.
  */
 export function enqueueCommentaryGeneration(ball: IBall, matchSnapshot: IMatch): void {
-  if (!resolveConfiguredAiProvider()) {
+  if (!env.AI_COMMENTARY_ENABLED || !resolveConfiguredCommentaryAiProvider()) {
     return;
   }
+
+  // Respect minimum cooldown so background commentary never exhausts LLM quota
+  // needed by Fan Chat moderation and Ask the Match.
+  const now = Date.now();
+  if (env.COMMENTARY_MIN_INTERVAL_MS > 0 && now - lastCommentaryCallAt < env.COMMENTARY_MIN_INTERVAL_MS) {
+    return;
+  }
+  lastCommentaryCallAt = now;
 
   const inningsForBall = matchSnapshot.inningsState.find(
     (inn) => inn.inningsNumber === ball.innings,

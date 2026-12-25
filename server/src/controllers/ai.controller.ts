@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { askMatch } from '../services/askMatch.service.js';
 import { getCommentarySince } from '../services/commentary.service.js';
+import { getInningsSummaries } from '../services/inningsSummary.service.js';
 import { AppError } from '../utils/AppError.js';
 import { askMatchBodySchema, commentaryQuerySchema } from '../validators/ai.validators.js';
 import { matchIdParamSchema } from '../validators/match.validators.js';
@@ -43,6 +44,32 @@ export async function getCommentaryController(
       queryResult.data.limit,
     );
     res.status(200).json({ commentary });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getInningsSummariesController(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const paramResult = matchIdParamSchema.safeParse(req.params);
+    if (!paramResult.success) {
+      next(
+        new AppError(
+          'Invalid match ID',
+          400,
+          'VALIDATION_ERROR',
+          paramResult.error.flatten().fieldErrors,
+        ),
+      );
+      return;
+    }
+
+    const summaries = await getInningsSummaries(paramResult.data.id);
+    res.status(200).json({ summaries });
   } catch (error) {
     next(error);
   }

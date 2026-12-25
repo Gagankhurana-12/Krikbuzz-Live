@@ -11,7 +11,10 @@ import {
   formatOvers,
   reconstructInningsFromBalls,
 } from './cricketEngine.js';
+import { isRedisConfigured } from '../config/redis.js';
 import { enqueueCommentaryGeneration } from './commentary.service.js';
+import { recordCommentaryOutbox } from './durableCommentaryQueue.service.js';
+import { triggerInningsSummaryAsync } from './inningsSummary.service.js';
 import {
   handleInningsCompletionPredictions,
   lockPredictionsForOver,
@@ -353,6 +356,13 @@ export async function commitDelivery(
       reservedMatch.matchCycle,
       reservedMatch.innings,
     );
+    // Non-blocking AI innings summary with 3 highlights (G2).
+    triggerInningsSummaryAsync({
+      matchId,
+      matchCycle: reservedMatch.matchCycle,
+      innings: nextState,
+      target: nextTarget,
+    });
   } else if (deliveredCompletedOver) {
     await scorePredictionsForOver(
       matchId,
@@ -374,8 +384,17 @@ export async function commitDelivery(
     };
   }
 
-  // Non-blocking async AI commentary generation AFTER persistence and ball broadcast.
-  enqueueCommentaryGeneration(persistedBall, updatedMatch);
+  // Non-blocking durable commentary outbox + queue AFTER persistence and ball broadcast.
+  if (isRedisConfigured()) {
+    void recordCommentaryOutbox({
+      matchId: persistedBall.matchId,
+      matchCycle: persistedBall.matchCycle,
+      innings: persistedBall.innings,
+      seq: persistedBall.seq,
+    });
+  } else {
+    enqueueCommentaryGeneration(persistedBall, updatedMatch);
+  }
 
   return {
     match: updatedMatch,

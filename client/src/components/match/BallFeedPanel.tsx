@@ -45,7 +45,7 @@ export function BallFeedPanel({
   return (
     <section
       aria-label="Ball-by-ball commentary feed"
-      className="flex flex-col rounded-2xl border border-slate-800 bg-slate-900/70 shadow-lg"
+      className="flex h-full flex-col rounded-2xl border border-slate-800/90 bg-slate-900/80 shadow-lg"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-5 py-3.5">
         <div>
@@ -104,7 +104,7 @@ export function BallFeedPanel({
       <div
         ref={scrollContainerRef}
         onScroll={handleScroll}
-        className="max-h-[460px] divide-y divide-slate-800/70 overflow-y-auto"
+        className="max-h-[440px] flex-1 divide-y divide-slate-800/70 overflow-y-auto"
       >
         {orderedBalls.length === 0 ? (
           <div className="px-5 py-12 text-center text-sm text-slate-400">

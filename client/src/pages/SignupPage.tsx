@@ -41,7 +41,7 @@ export function SignupPage() {
     setIsSubmitting(true);
     try {
       await signup({ name: name.trim(), email: email.trim(), password });
-      navigate('/profile', { replace: true });
+      navigate('/', { replace: true });
     } catch (err) {
       if (err instanceof ApiClientError) {
         setError(err.message);

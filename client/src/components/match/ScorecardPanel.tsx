@@ -30,7 +30,7 @@ export function ScorecardPanel({ scorecard }: ScorecardPanelProps) {
   return (
     <section
       aria-label="Detailed match scorecard"
-      className="rounded-2xl border border-slate-800 bg-slate-900/70 shadow-lg"
+      className="flex h-full flex-col rounded-2xl border border-slate-800/90 bg-slate-900/80 shadow-lg"
     >
       {/* Header & innings tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-5 py-3.5">

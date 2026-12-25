@@ -147,6 +147,24 @@ export function resolveConfiguredAiProvider(): LlmJsonProvider | null {
   return null;
 }
 
+/**
+ * Resolves the provider for background AI commentary & innings summaries.
+ * Prefers COMMENTARY_GROQ_API_KEY (separate Groq account quota) when configured,
+ * otherwise falls back to the primary configured AI provider.
+ */
+export function resolveConfiguredCommentaryAiProvider(): LlmJsonProvider | null {
+  if (testAiProviderOverride) {
+    return testAiProviderOverride;
+  }
+
+  const commentaryGroqKey = env.COMMENTARY_GROQ_API_KEY?.trim();
+  if (commentaryGroqKey && !commentaryGroqKey.startsWith('your_')) {
+    return new GroqJsonProvider(commentaryGroqKey, env.GROQ_MODEL);
+  }
+
+  return resolveConfiguredAiProvider();
+}
+
 export async function runWithTimeout<T>(
   timeoutMs: number,
   fn: (signal: AbortSignal) => Promise<T>,

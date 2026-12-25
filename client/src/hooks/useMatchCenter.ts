@@ -14,6 +14,7 @@ import {
   mergeBallItems,
   wsBallEventToItem,
 } from '../services/matchState.utils';
+import { showWicketNotification } from '../services/wicketNotifications.service';
 import type {
   MatchScorecard,
   MatchSummary,
@@ -35,6 +36,7 @@ export interface UseMatchCenterResult {
   isLoadingHistory: boolean;
   hasMoreHistory: boolean;
   error: string | null;
+  latestWicketAlert: string | null;
   refreshNow: () => Promise<void>;
   loadMoreHistory: () => Promise<void>;
 }
@@ -50,11 +52,14 @@ export function useMatchCenter(initialMatchId = 'demo'): UseMatchCenterResult {
   const [isLoadingHistory, setIsLoadingHistory] = useState<boolean>(false);
   const [hasMoreHistory, setHasMoreHistory] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [latestWicketAlert, setLatestWicketAlert] = useState<string | null>(null);
 
   const activeMatchRef = useRef<MatchSummary | null>(null);
   const prevStatusRef = useRef<ConnectionStatus>('idle');
   const reconcileTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const ballsRef = useRef<NormalizedBallItem[]>([]);
+  const notifiedWicketSeqsRef = useRef<Set<number>>(new Set());
+  const initialSeqThresholdRef = useRef<number>(0);
 
   activeMatchRef.current = match;
   ballsRef.current = balls;
@@ -104,6 +109,7 @@ export function useMatchCenter(initialMatchId = 'demo'): UseMatchCenterResult {
     setScorecard(null);
     setBalls([]);
     setHasMoreHistory(false);
+    notifiedWicketSeqsRef.current.clear();
 
     try {
       const [matchesRes, matchRes, scorecardRes, ballsRes] = await Promise.all([
@@ -120,6 +126,7 @@ export function useMatchCenter(initialMatchId = 'demo'): UseMatchCenterResult {
       setScorecard(scorecardRes.scorecard);
       setBalls(normalizedBalls);
       setHasMoreHistory(ballsRes.balls.length === BALL_PAGE_SIZE);
+      initialSeqThresholdRef.current = matchRes.match.lastSeq;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load match data.');
     } finally {
@@ -167,6 +174,22 @@ export function useMatchCenter(initialMatchId = 'demo'): UseMatchCenterResult {
         const incomingItem = wsBallEventToItem(event);
         setBalls((prev) => mergeBallItems(prev, [incomingItem]));
 
+        // Trigger browser + in-app wicket alert only for new live wickets (never replay flood).
+        if (
+          event.ball.wicket &&
+          event.seq > initialSeqThresholdRef.current &&
+          !notifiedWicketSeqsRef.current.has(event.seq)
+        ) {
+          notifiedWicketSeqsRef.current.add(event.seq);
+          const dismissalLabel = event.ball.wicketType
+            ? event.ball.wicketType.replace('_', ' ')
+            : 'out';
+          setLatestWicketAlert(
+            `WICKET! ${event.ball.batsman} (${dismissalLabel} off ${event.ball.bowler}, ${event.ball.over}.${event.ball.ball} ov)`,
+          );
+          showWicketNotification(event);
+        }
+
         const currentMatch = activeMatchRef.current;
         const cycleChanged =
           currentMatch !== null && event.ball.matchCycle !== currentMatch.matchCycle;
@@ -206,6 +229,12 @@ export function useMatchCenter(initialMatchId = 'demo'): UseMatchCenterResult {
     };
   }, [selectedMatchId, loadInitialMatchData, reconcileAuthoritativeState, scheduleReconcile]);
 
+  useEffect(() => {
+    if (!latestWicketAlert) return;
+    const timer = setTimeout(() => setLatestWicketAlert(null), 6000);
+    return () => clearTimeout(timer);
+  }, [latestWicketAlert]);
+
   const selectMatch = useCallback((matchId: string) => {
     setSelectedMatchId(matchId);
   }, []);
@@ -222,6 +251,7 @@ export function useMatchCenter(initialMatchId = 'demo'): UseMatchCenterResult {
     isLoadingHistory,
     hasMoreHistory,
     error,
+    latestWicketAlert,
     refreshNow,
     loadMoreHistory,
   };

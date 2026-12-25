@@ -102,7 +102,9 @@ async function handleConnection(socket: WebSocket, req: IncomingMessage): Promis
     matchId,
     isAlive: true,
     state: 'replaying',
+    initialSince: since,
     lastSentSeq: since,
+    sentSeqs: new Set<number>(),
     replayBuffer: [],
   };
 

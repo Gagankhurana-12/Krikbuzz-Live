@@ -1,9 +1,18 @@
+import type { LeaderboardEntry } from '../types/extras';
 import type {
   OverPredictionView,
   PredictionOverSummary,
   SubmitPredictionPayload,
 } from '../types/prediction';
 import { apiRequest } from './api';
+
+export function fetchLeaderboardApi(
+  matchId: string,
+): Promise<{ leaderboard: LeaderboardEntry[] }> {
+  return apiRequest<{ leaderboard: LeaderboardEntry[] }>(
+    `/matches/${encodeURIComponent(matchId)}/leaderboard`,
+  );
+}
 
 export function submitPredictionApi(
   matchId: string,
